@@ -101,28 +101,22 @@
       </p>
     </LabPane>
 
-    <!-- 前端性能上报（腾讯云 RUM）：这是本产品唯一允许的外部上报通道，默认开启，可一键关闭 -->
-    <!-- 只采页面性能、接口与静态资源耗时；不采填表内容，也不由平台主动上报业务数据。-->
-    <!-- 关闭后壳页里连 SDK 的 <script> 都不出现、CSP 也不放行，等于这个功能不存在。-->
-    <LabPane title="前端性能上报" hint="腾讯云 RUM：看页面加载与接口耗时；关闭后不再加载 SDK，内网离线部署建议关掉">
+    <!-- 用户体验改善计划（腾讯云 RUM）：本产品唯一允许的外部上报通道，默认开启，一个按钮就能退出 -->
+    <!-- 只采页面性能、接口与静态资源耗时；不采填表内容，也不由平台主动上报业务数据。 -->
+    <!-- 用户标识是本机首次运行时生成、写在 config.yaml 里的随机 UUID，不含账号、主机名与 IP。 -->
+    <!-- 退出后壳页里连 SDK 的 <script> 都不出现、CSP 也不放行，等于这个功能不存在。 -->
+    <LabPane title="加入用户体验改善计划" hint="匿名上报页面加载与接口耗时，帮我们发现卡顿；不采集填表内容，随时可退出">
       <div class="rum-row">
-        <el-switch v-model="rum.enabled" active-text="开启上报" />
-        <span class="lab-hint is-mute">上报 id 与用户标识在腾讯云 RUM 控制台的应用设置里；用户标识留空则不带身份。</span>
-      </div>
-      <el-form label-width="92px" class="rum-form">
-        <el-form-item label="上报 ID">
-          <el-input v-model="rum.id" maxlength="64" placeholder="如 vqP8zF494deo6aeOJR" />
-        </el-form-item>
-        <el-form-item label="用户标识">
-          <el-input v-model="rum.uin" maxlength="64" placeholder="可选，留空表示不关联到具体用户" />
-        </el-form-item>
-        <el-form-item label="上报地址">
-          <el-input v-model="rum.host_url" placeholder="https://rumt-zh.com" />
-        </el-form-item>
-      </el-form>
-      <div class="lab-toolbar" style="margin-bottom: 0">
-        <span class="lab-spacer" />
-        <el-button type="primary" size="small" :loading="saving === 'rum'" @click="save('rum')">保存上报配置</el-button>
+        <span class="rum-state" :class="{ 'is-on': rum.enabled }">{{ rum.enabled ? '已加入' : '未加入' }}</span>
+        <el-button
+          :type="rum.enabled ? 'default' : 'primary'"
+          size="small"
+          :loading="saving === 'rum'"
+          @click="toggleRum"
+        >
+          {{ rum.enabled ? '退出改善计划' : '加入改善计划' }}
+        </el-button>
+        <span class="lab-hint is-mute">每台设备用一个本地生成的随机标识上报，不含账号、主机名与 IP。</span>
       </div>
     </LabPane>
     <!-- 短信认证 -->
@@ -553,8 +547,14 @@ const CHANNEL_LABEL = { dingtalk: '钉钉', wecom: '企业微信', feishu: '飞�
 const ai = reactive({ providers: [] });
 // 推送设置：enabled 默认关、redact 默认开，默认不向第三方群推、推出去的必须脱敏
 const push = reactive({ enabled: false, channels: [], redact: true });
-// 前端性能上报：默认开（与产品方选择一致），关闭后服务端不再往壳页注 SDK；id 留空时后端会拒保存
-const rum = reactive({ enabled: true, id: 'vqP8zF494deo6aeOJR', uin: '', host_url: 'https://rumt-zh.com' });
+// 用户体验改善计划：默认开（与产品方选择一致），界面只暴露一个加入/退出按钮，id 与上报域名由后端出厂配置兜底
+const rum = reactive({ enabled: true });
+
+/** 加入 / 退出：直接改开关再保存，不弹二次确认（退出是更安全的方向，不该设门槛） */
+async function toggleRum() {
+  rum.enabled = !rum.enabled;
+  await save('rum');
+}
 // 短信认证：enabled 默认关；密钥由后端掩码回传，留空/保留星号都表示「不修改已保存的密钥」
 const sms = reactive({
   enabled: false,
@@ -600,8 +600,8 @@ async function load() {
   Object.assign(push, { enabled: !!data.push?.enabled, channels: data.push?.channels || [], redact: data.push?.redact !== false });
   // 短信配置整包回填：密钥是掩码串，显示出来即可，保存时后端按「带星号 = 不改」处理
   if (data.sms) Object.assign(sms, data.sms);
-  // 前端性能上报：enabled/id/uin/host_url 四个字段，后端读库自带默认值
-  if (data.rum) Object.assign(rum, data.rum);
+  // 用户体验改善计划：界面只用得到开关，其余字段后端自己兜底
+  if (data.rum) rum.enabled = data.rum.enabled !== false;
   // sms_ready 由后端按「缺字段 / AK 格式 / Secret 长度」判定，这里连同原因一起收下，直接显示在开关下方
   smsReady.value = data.sms_ready !== false;
   smsReadyReason.value = data.sms_ready_reason || '';
@@ -686,7 +686,7 @@ async function save(key) {
         : key === 'push'
           ? { enabled: push.enabled, channels: push.channels, redact: push.redact }
           : key === 'rum'
-            ? { enabled: rum.enabled, id: rum.id, uin: rum.uin, host_url: rum.host_url }
+            ? { enabled: rum.enabled }
             : { ...sms };
     const data = await http.put(`/settings/${key}`, { value: payload });
     // 短信保存后会回整包掩码配置：回填一次，让刚填的明文密钥立刻变回星号
@@ -1005,6 +1005,7 @@ onMounted(() => {
 .sms-adv :deep(.el-collapse-item__header) { font-size: 12.5px; color: var(--lab-ink-3); background: transparent; }
 .sms-adv :deep(.el-collapse-item__wrap) { background: transparent; }
 .sms-link { color: var(--lab-accent); }
-.rum-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.rum-form :deep(.el-form-item) { margin-bottom: 10px; }
+.rum-row { display: flex; align-items: center; gap: 10px; }
+.rum-state { font-size: 12.5px; color: var(--lab-ink-3); }
+.rum-state.is-on { color: var(--lab-accent); font-weight: 600; }
 </style>

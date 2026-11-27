@@ -4,16 +4,17 @@
  * 为什么放在服务端注入而不是写进 web/index.html：
  * 1) 这是全局唯一的出站例外（页面性能发往 rumt-zh.com），必须能被一键关掉，关掉后连 <script> 都不出现；
  * 2) 内网离线部署时 SDK 必然加载失败，关掉后不该留一个每次都失败的请求；
- * 3) 上报 id 与 uin 属于运行期配置，改它不该要求重新构建前端。
+ * 3) 上报 id 与设备标识属于运行期配置，改它不该要求重新构建前端。
  *
  * 默认开启（与产品方的选择一致）；只采性能类指标与接口/资源耗时，不采表单内容。
+ * 用户标识 uin 用本机首次运行时生成、写在 config.yaml 里的 UUID：同一台设备在控制台里
+ * 是一条线，但对应不到具体的人，也不含账号、主机名与 IP。
  */
 import { getSetting } from './storage/rows.js';
 
 export const RUM_DEFAULT = {
   enabled: true,
   id: 'vqP8zF494deo6aeOJR',
-  uin: '',
   host_url: 'https://rumt-zh.com',
 };
 
@@ -35,7 +36,6 @@ export function rumConfig() {
   const value = {
     enabled: merged.enabled !== false,
     id: String(merged.id || '').trim() || RUM_DEFAULT.id,
-    uin: String(merged.uin || '').trim(),
     host_url: String(merged.host_url || '').trim() || RUM_DEFAULT.host_url,
   };
   cache = { at: now, value };
@@ -59,9 +59,9 @@ function inlineJson(value) {
 /**
  * 注入到 </body> 前的两段脚本：SDK 本体 + 初始化。
  * 只开性能类采集（接口耗时、静态资源耗时、页面性能与 Web Vitals、SPA 路由变化算 PV），
- * 不传用户身份（uin 留空时不出现该字段），也不由平台主动上报任何业务数据。
+ * uin 只放本机生成的随机 UUID（deviceId），不传账号、主机名或 IP，也不由平台主动上报任何业务数据。
  */
-export function rumSnippet(cfg = rumConfig()) {
+export function rumSnippet(cfg = rumConfig(), deviceId = '') {
   if (!cfg.enabled || !cfg.id) return '';
   const options = {
     id: cfg.id,
@@ -72,7 +72,8 @@ export function rumSnippet(cfg = rumConfig()) {
     pagePerformance: true,
     webVitals: true,
   };
-  if (cfg.uin) options.uin = cfg.uin;
+  // uin 用本机生成的 UUID：同一个浏览器在控制台里是一条设备，但对应不到具体的人
+  if (deviceId) options.uin = deviceId;
   return [
     `  <script src="${RUM_SCRIPT_ORIGIN}/aegis-sdk/latest/aegis.min.js" crossorigin="anonymous"></script>`,
     '  <script>',

@@ -220,8 +220,11 @@ platformApi.put('/settings/:key', requireAdmin, async (req, res) => {
     return ok(res, maskedSmsConfig());
   }
   if (req.params.key === 'rum') {
-    // 只收四个字段：开关、上报 id、可选用户标识、上报域名；其余键忽略，避免把无关配置带进壳页
-    const merged = { ...RUM_DEFAULT, ...(incoming || {}) };
+    const RUM_DEFAULT_KEY = 'rum';
+    // 界面只会传 enabled；id 与上报域名属于出厂配置，仍允许接口改（便于换账号），但不对外展示
+    // 合并顺序是「默认值 ← 库里现值 ← 本次提交」，只传开关时不会把 id 清空
+    const stored = getSetting(RUM_DEFAULT_KEY, RUM_DEFAULT);
+    const merged = { ...RUM_DEFAULT, ...(stored || {}), ...(incoming || {}) };
     const id = String(merged.id || '').trim();
     if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) return badRequest(res, '上报 id 只能由字母、数字、下划线与连字符组成（4-64 位）');
     const hostUrl = String(merged.host_url || RUM_DEFAULT.host_url).trim().replace(/\/+$/, '');
@@ -232,10 +235,10 @@ platformApi.put('/settings/:key', requireAdmin, async (req, res) => {
       uin: String(merged.uin || '').trim().slice(0, 64),
       host_url: hostUrl,
     };
-    setSetting('rum', saved);
+    setSetting(RUM_DEFAULT_KEY, saved);
     // 清缓存：下一次请求的壳页与 CSP 立刻按新配置走
     resetRumCache();
-    writeAudit(req, 'settings.update', { targetKind: 'setting', targetId: 'rum', detail: JSON.stringify(saved).slice(0, 500) });
+    writeAudit(req, 'settings.update', { targetKind: 'setting', targetId: RUM_DEFAULT_KEY, detail: JSON.stringify(saved).slice(0, 500) });
     return ok(res, rumConfig());
   }
   if (req.params.key === 'ai') {

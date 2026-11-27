@@ -53,6 +53,9 @@ const DEFAULTS = {
     // 来源 IP 白名单：空数组不启用只靠口令与会话；非空时名单外来源一律 404 而不是 403，让不在名单里和路径不存在在响应上无法区分
     // 管理面默认只听 127.0.0.1，此时列别的地址只会把自己锁在门外
     allow_ips: [],
+    // 设备标识：首次运行时生成一个 UUID 并写回本文件，只用于「用户体验改善计划」的匿名统计（不含账号、主机名、IP）
+    // 放在配置文件里而不是库里：它是这台机器的身份，换机器或删配置就重新生成，跟着数据目录走也能跟着迁移
+    device_id: '',
     // 只有确实挂在反向代理后面才置 true：否则任何人能用一行 X-Forwarded-For 换掉来源身份、绕过登录锁定并伪造取证 IP；默认 false 是修复本体，别删
     trust_proxy: false,
   },
@@ -114,6 +117,16 @@ config.panel = { ...DEFAULTS.panel, ...loaded.panel };
 config.capture = { ...DEFAULTS.capture, ...loaded.capture };
 config.mail = { ...DEFAULTS.mail, ...loaded.mail };
 config.exercise = { ...DEFAULTS.exercise, ...loaded.exercise };
+
+// 首次运行补一个设备 UUID 并立刻写回 config.yaml：写文件失败不影响启动（下次再补），但不能因此让服务起不来
+if (!config.panel.device_id) {
+  try {
+    persistConfigValue('panel', 'device_id', crypto.randomUUID());
+  } catch (err) {
+    console.warn('[config] 设备标识写入失败，本次仅在内存中使用：', err && err.message);
+    config.panel.device_id = crypto.randomUUID();
+  }
+}
 // 路径集中在 config.paths 对外发，别处不再各自拼相对路径：相对 process.cwd() 拼路径会让从哪个目录启动改变数据落点
 config.paths = {
   root: ROOT,

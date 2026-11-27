@@ -14,8 +14,8 @@ import { rumConfig, rumSnippet } from '../platform/rum.js';
 const PANEL_PLACEHOLDER = '__ALAB_PANEL_VALUE__';
 
 /**
- * 读 web/dist/index.html、换掉占位符，并按当前设置决定要不要把前端性能上报（腾讯云 RUM）的 SDK 注进壳页。
- * 壳页缓存一份即可，缓存键是"是否开启 + 上报 id/uin/上报域名"：改配置后下一次请求就换新壳，不用重启。
+ * 读 web/dist/index.html、换掉占位符，并按当前设置决定要不要把「用户体验改善计划」（腾讯云 RUM）的 SDK 注进壳页。
+ * 壳页缓存一份即可，缓存键是"是否开启 + 上报 id/上报域名 + 本机设备标识"：改配置后下一次请求就换新壳，不用重启。
  * 产物缺失由调用方的 hasShell 分支避开，不让它抛穿进程。
  */
 let shellCache = null;
@@ -23,10 +23,12 @@ let shellKey = null;
 
 function getShell() {
   const rum = rumConfig();
-  const key = rum.enabled ? `${rum.id}|${rum.uin}|${rum.host_url}` : '';
+  // 设备标识常驻 config.yaml（首次运行生成），既进 uin 也进缓存键：换一台机器或删配置就换一套
+  const deviceId = String(config.panel?.device_id || '');
+  const key = rum.enabled ? `${rum.id}|${rum.host_url}|${deviceId}` : '';
   if (shellCache && shellKey === key) return shellCache;
   const shell = fs.readFileSync(path.join(config.paths.webDist, 'index.html'), 'utf8').replaceAll(PANEL_PLACEHOLDER, config.panel.path);
-  const snippet = rumSnippet(rum);
+  const snippet = rumSnippet(rum, deviceId);
   shellCache = snippet ? shell.replace('</body>', `${snippet}\n</body>`) : shell;
   shellKey = key;
   return shellCache;
