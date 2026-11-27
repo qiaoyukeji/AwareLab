@@ -59,13 +59,19 @@
         <el-table-column label="类型" width="110">
           <template #default="{ row }"><span class="lab-chip">{{ row.type }}</span></template>
         </el-table-column>
-        <!-- 可采集字段：对行里的 html 跑 fieldNames，与运行时按 name 识别同一套规则；多次调用没缓存，一页最多 50 行开销可忽略 -->
-        <el-table-column label="可采集字段" width="180">
+        <!-- 内置原件与用户副本同表：副本名后面带「（副本）」，这里再给一个来源标记，避免两行看着一模一样 -->
+        <el-table-column label="来源" width="96">
           <template #default="{ row }">
-            <div class="lab-kv">
-              <span><b>{{ fieldNames(row.html).length }}</b> 个</span>
-              <span v-for="n in fieldNames(row.html).slice(0, 3)" :key="n" class="lab-chip is-accent">{{ n }}</span>
-              <span v-if="fieldNames(row.html).length > 3" class="lab-hint is-mute">+{{ fieldNames(row.html).length - 3 }}</span>
+            <span class="lab-chip" :class="row.builtin_key ? '' : 'is-accent'">{{ row.builtin_key ? '内置' : '我的副本' }}</span>
+          </template>
+        </el-table-column>
+        <!-- 可采集字段：对行里的 html 跑 fieldNames，与运行时按 name 识别同一套规则；多次调用没缓存，一页最多 50 行开销可忽略 -->
+        <el-table-column label="可采集字段" width="168">
+          <template #default="{ row }">
+            <!-- 单行 chip：不换行才不会有"两个字段的行比一个字段的行高一截"，超出的用省略号收掉 -->
+            <div class="field-line" :title="fieldNames(row.html).join(' · ')">
+              <b>{{ fieldNames(row.html).length }}</b>
+              <span v-for="n in fieldNames(row.html)" :key="n" class="lab-chip is-accent field-chip">{{ n }}</span>
             </div>
           </template>
         </el-table-column>
@@ -74,7 +80,12 @@
           <template #default="{ row }">{{ RESPONSE_LABEL[row.response_type] || row.response_type }}</template>
         </el-table-column>
         <!-- 诊断分读保存时固化的 diagnose_json，不在列表上重新体检；条宽与配色阈值同抽屉口径 -->
-        <el-table-column label="诊断分" width="150">
+        <el-table-column width="130">
+          <template #header>
+            <el-tooltip content="五项可采集性诊断的加权分（采集绑定 / 外部资源 / 自定义脚本 / 可采集字段 / 触发点）：100 表示可直接采集，低于 60 多半采不到东西" placement="top">
+              <span>诊断分</span>
+            </el-tooltip>
+          </template>
           <template #default="{ row }">
             <div v-if="scoreOf(row) !== null" style="display: flex; align-items: center; gap: 8px">
               <span style="width: 30px; font-weight: 700; font-variant-numeric: tabular-nums">{{ scoreOf(row) }}</span>
@@ -94,7 +105,12 @@
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="primary" @click="openRowPreview(row)">预览</el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <!-- 内置原件不删：删了重启会按 key 补回来，用户以为删成功反而更困惑 -->
+            <el-tooltip :disabled="!row.builtin_key" content="内置原件不能删；要改就点「编辑」另存成副本" placement="top">
+              <span>
+                <el-button link type="danger" :disabled="Boolean(row.builtin_key)" @click="remove(row)">删除</el-button>
+              </span>
+            </el-tooltip>
           </template>
         </el-table-column>
         <template #empty>
@@ -103,7 +119,7 @@
       </el-table>
 
       <!-- 换每页条数时把页码退回 1，否则会停在越界的页上 -->
-      <el-pagination class="pager" layout="total, sizes, prev, pager, next" :total="total"
+      <el-pagination class="pager" size="small" layout="total, sizes, prev, pager, next" :total="total"
         :page-size="query.page_size" :current-page="query.page" :page-sizes="[10, 20, 50]"
         @current-change="(p) => { query.page = p; load(); }"
         @size-change="(s) => { query.page_size = s; query.page = 1; load(); }" />
@@ -618,6 +634,18 @@ onActivated(() => {
 <style scoped>
 /* 分页条顶到右边；12/14px 内边距与统计卡、表格外壳同一套留白 */
 .pager { padding: 12px 14px; justify-content: flex-end; }
+/* 可采集字段列：单行不换行（换行会让不同行高矮不一），放不下就从右边裁掉，鼠标悬停看全量 */
+.field-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--lab-ink-2);
+}
+.field-line > b { flex: 0 0 auto; }
+.field-chip { flex: 0 0 auto; }
 /* 单行省略；max-width 用 ch 而不是 px，中文/宽字体下才不会提前断或溢出 */
 .clamp1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
 /* 预览 iframe 压到 360px，和左栏源码框同屏才留得住"边改边看"；预览文档自己白底，只留一条下边框 */

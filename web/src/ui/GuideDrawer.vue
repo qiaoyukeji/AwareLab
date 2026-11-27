@@ -8,6 +8,11 @@
         <div class="guide-title">
           <b>使用说明</b>
           <span class="guide-ver">{{ VERSION_TAG }}</span>
+          <!-- 抽屉关掉了默认头部（with-header=false 才能把标题排进正文），所以自己补一个关闭按钮：
+               只靠 Esc 或点遮罩太隐晦，尤其是抽屉铺满半个屏幕时用户找不到出口 -->
+          <button type="button" class="guide-close" title="关闭" @click="open = false">
+            <el-icon><Close /></el-icon>
+          </button>
         </div>
         <p class="guide-lead">
           按左侧导航从上到下走一遍就是一轮完整演练。第一次用建议从头看；已经建过站、发过信的，直接从第 2 步看。
@@ -128,6 +133,21 @@ function go(to) {
   padding-bottom: 12px;
 }
 
+.guide-close {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--lab-ink-3);
+  cursor: pointer;
+  font-size: 15px;
+}
+.guide-close:hover { background: var(--lab-fill-2); color: var(--lab-ink); }
 .guide-title {
   display: flex;
   align-items: center;

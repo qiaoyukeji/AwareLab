@@ -22,8 +22,8 @@
       </template>
     </el-alert>
 
-    <!-- 任务列表：一行=一轮投递 -->
-    <LabPane flush title="发送任务" hint="任务是一次次演练：默认沙箱发送，不真的寄出邮件。">
+    <!-- 任务列表：一行=一轮投递。沙箱那句总述在页头 PageHead 的 note 里，这里不再重复 -->
+    <LabPane flush title="发送任务">
       <template #ops>
         <el-button :icon="Refresh" @click="load">刷新</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建发送任务</el-button>
@@ -160,7 +160,15 @@
               :placeholder="form.id ? RECIPIENT_PLACEHOLDER : '先保存任务基础信息后启用'"
             />
             <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center">
-              <el-button type="primary" :loading="importing" :disabled="!form.id" @click="importRecipients">导入收件人</el-button>
+              <el-tooltip
+                :disabled="!!form.id"
+                content="先保存任务基础信息，才能导入收件人"
+                placement="top"
+              >
+                <span>
+                  <el-button type="primary" :loading="importing" :disabled="!form.id" @click="importRecipients">导入收件人</el-button>
+                </span>
+              </el-tooltip>
               <!-- 三个数都由服务端给：同任务去重、格式不合格整行丢弃都在后端，前端不自计 -->
               <span v-if="importResult" class="lab-hint">
                 新增 {{ importResult.added }}，重复跳过 {{ importResult.skipped }}，格式非法 {{ importResult.invalid }}

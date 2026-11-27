@@ -41,6 +41,7 @@
       <!-- 审计表只增不改，翻页不会看到重复或漂移的行，所以不做自动刷新 -->
       <template #ft>
         <el-pagination
+          size="small"
           layout="total, prev, pager, next"
           :total="total"
           :page-size="query.page_size"

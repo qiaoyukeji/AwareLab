@@ -51,7 +51,7 @@
           {{ basic.authorization ? `授权生效 · ${basic.authorization}` : '平台已锁 · 无生效授权' }}
         </span>
         <span class="scr-chip">运行中网站 {{ basic.running_sites ?? 0 }}</span>
-        <span class="scr-chip">风险 {{ basic.risk_score ?? 100 }} · {{ basic.risk_level || '安全' }}</span>
+        <span class="scr-chip">未受骗 {{ basic.risk_score ?? 100 }}% · {{ basic.risk_level || '安全' }}</span>
       </div>
 
       <div class="scr-side">
@@ -345,6 +345,12 @@ const trendHeight = ref('320px');
 const basic = computed(() => data.value.basic || {});
 const web = computed(() => data.value.web_stats || {});
 const mail = computed(() => data.value.mail_stats || null);
+/** 未受骗率的配色阈值与后端 risk_level 同一组数字：100 是好数，不能像以前那样一律标橙。 */
+const safeTone = computed(() => {
+  const score = Number(basic.value.risk_score ?? 100);
+  if (score >= 90) return '';
+  return score >= 70 ? 'warn' : 'danger';
+});
 const meta = computed(() => data.value.meta || {});
 const site = computed(() => data.value.site || null);
 const task = computed(() => data.value.task || null);
@@ -381,7 +387,7 @@ const kpis = computed(() => {
       { label: '转化率', value: `${web.value.conversion ?? 0}%`, extra: '提交 / 打开', tone: 'hot' },
       { label: '平均停留', value: web.value.avg_dwell ?? 0, unit: '秒', extra: '仅统计已提交记录' },
       { label: '邮件导流', value: web.value.mail_source ?? 0, unit: '人', extra: '带邮件令牌进入' },
-      { label: '未受骗率', value: `${basic.value.risk_score ?? 100}%`, extra: basic.value.risk_level || '安全', tone: 'warn' },
+      { label: '未受骗率', value: `${basic.value.risk_score ?? 100}%`, extra: basic.value.risk_level || '安全', tone: safeTone.value },
     ];
   }
   return [
@@ -390,7 +396,7 @@ const kpis = computed(() => {
     { label: '已提交内容', value: web.value.submitted ?? 0, unit: '人', extra: '真的把内容交回来了', tone: 'hot' },
     { label: '邮件收件人', value: mail.value?.recipients ?? 0, unit: '人', extra: `已打开 ${mail.value?.opened ?? 0}` },
     { label: '整体转化率', value: `${web.value.conversion ?? 0}%`, extra: '网页侧提交 / 打开' },
-    { label: '未受骗率', value: `${basic.value.risk_score ?? 100}%`, extra: basic.value.risk_level || '安全', tone: 'warn' },
+    { label: '未受骗率', value: `${basic.value.risk_score ?? 100}%`, extra: basic.value.risk_level || '安全', tone: safeTone.value },
   ];
 });
 

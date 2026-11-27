@@ -168,9 +168,15 @@
         </section>
 
         <section>
-          <!-- TLS 可选：两段都留空即 HTTP；只填证书不填私钥服务端 400 拒收 -->
-          <div class="section-t">HTTPS（可选）</div>
-          <el-form label-position="top">
+          <!-- TLS 可选：两段都留空即 HTTP；只填证书不填私钥服务端 400 拒收。
+               默认收起（抽屉本来就长，配置证书是少数情况），展开后与原先完全一致 -->
+          <div class="section-t section-toggle" @click="tlsOpen = !tlsOpen">
+            HTTPS（可选）
+            <span class="lab-hint is-mute">
+              {{ tlsOpen ? '收起' : form.tls_cert || form.tls_key_set ? '已配置，点开查看' : '未配置，走 HTTP；点开可配' }}
+            </span>
+          </div>
+          <el-form v-show="tlsOpen" label-position="top">
             <el-form-item label="TLS 私钥">
               <el-input v-model="form.tls_key" type="textarea" :rows="3"
                 :placeholder="form.tls_key_set
@@ -386,6 +392,8 @@ const drawer = ref(false);
 const editing = ref(null);
 // 建档 loading：建站可能当场起监听，没转圈会像点没生效
 const saving = ref(false);
+// HTTPS 是可选段，默认收起；已经配过证书的站点打开抽屉时自动展开（否则用户会以为证书丢了）
+const tlsOpen = ref(false);
 // 端口可填区间：真实值来自 /settings 的 capture_port_range
 const portRange = ref([8000, 9999]);
 // 必须展开拷 BLANK，否则改脏后 Object.assign 回不到出厂值
@@ -611,6 +619,8 @@ function openEdit(row) {
     listen_port: row.listen_port,
     status: row.status,
   });
+  // 已经配过证书/私钥的站点，打开抽屉时把 HTTPS 段摊开，否则看着像配置丢了
+  tlsOpen.value = Boolean(row.tls_cert || row.tls_key_set);
   drawer.value = true;
 }
 
@@ -749,7 +759,9 @@ onMounted(reload);
 .site-link { text-decoration: none; word-break: break-all; }
 .site-link:hover { text-decoration: underline; }
 /* 监听与协议降为地址副行：同一件事只说一遍，主列留给可点的对外地址 */
-.site-addr-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11px; }
+.site-addr-sub {
+    white-space: nowrap;
+    display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11px; }
 /* 副行是地址的补充说明，不再画底色块：主行已经是可点链接，副行再加一块会像另一个控件 */
 .site-addr-ip { font-family: Consolas, "Cascadia Mono", monospace; color: var(--lab-ink-3); }
 .site-addr-proxy { color: var(--lab-accent); font-weight: 600; }
@@ -765,6 +777,8 @@ onMounted(reload);
 /* 提示里的行内代码：与正文区分又不抢眼 */
 .lab-hint code { font-family: Consolas, "Cascadia Mono", monospace; background: var(--lab-fill-2); border-radius: 3px; padding: 0 3px; }
 .section-t { font-size: 13px; font-weight: 700; color: var(--lab-ink); margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--lab-line-2); }
+    .section-toggle { cursor: pointer; display: flex; align-items: baseline; gap: 8px; user-select: none; }
+    .section-toggle:hover { color: var(--lab-accent); }
 .drawer-sections :deep(.el-form-item) { margin-bottom: 14px; }
 .drawer-foot { display: flex; align-items: center; gap: 8px; }
 .footer-note { margin-right: auto; }

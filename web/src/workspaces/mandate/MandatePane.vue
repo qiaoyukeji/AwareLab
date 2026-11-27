@@ -16,8 +16,8 @@
           </p>
         </div>
         <div class="gate-hero-ops">
-          <el-button type="primary" @click="openCreate">{{ current ? '登记新授权' : '立即登记授权' }}</el-button>
-          <el-button v-if="current" @click="openEdit(current)">编辑当前授权</el-button>
+          <el-button v-if="session.isAdmin" type="primary" @click="openCreate">{{ current ? '登记新授权' : '立即登记授权' }}</el-button>
+          <el-button v-if="current && session.isAdmin" @click="openEdit(current)">编辑当前授权</el-button>
         </div>
       </div>
 
@@ -99,7 +99,9 @@
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="!rows.length" class="lab-empty">尚无授权记录，点击「登记新授权」开始第一次演练。</div>
+      <div v-if="!rows.length" class="lab-empty">
+        {{ session.isAdmin ? '尚无授权记录，点击「登记新授权」开始第一次演练。' : '尚无授权记录，请让管理员在「演练授权」里登记一条。' }}
+      </div>
       <!-- 取证 CSV 含明文凭据、仅限本机，交付 CSV 与 HTML 报告是掩码版，三者不能混用 -->
       <template #ft>
         <p class="lab-hint" style="margin: 0">
@@ -116,7 +118,7 @@
       :editing="editingRow"
       :pledge="requiredPledge"
       :statement="statement"
-      @saved="load"
+      @saved="onSaved"
     />
 
     <!-- 汇总按后端返回形状原样渲染：数字要与甲方报告一字不差（同一数据源），前端不再算一遍 -->
@@ -269,9 +271,12 @@ import LabPane from '../../ui/LabPane.vue';
 import LabMetric from '../../ui/LabMetric.vue';
 import MandateDialog from './MandateDialog.vue';
 import { fmtTime as ts } from '../../utils/time';
+import { useSession } from '../../stores/session';
 
 // gate 由 AppShell 传下来，只在本页还没取到列表时当兜底的当前授权用（见 current）
 const props = defineProps({ gate: { type: Object, default: null } });
+// 登记/编辑/吊销都只有管理员能做（服务端对普通用户 403），前端不给注定失败的入口
+const session = useSession();
 
 /** effective → 中文标签。missing 是后端查不到授权时的哨兵值；吊销是主动拉闸，过期是窗口走完，两个词不混用。 */
 const STATUS_LABEL = { active: '生效中', expired: '已过期', pending: '未开始', revoked: '已吊销', missing: '无' };
@@ -343,6 +348,12 @@ const countdown = computed(() => {
   return `剩余 ${days.toFixed(1)} 天`;
 });
 
+/** 保存成功：刷新本页列表，并提醒外壳立刻重拉授权（否则顶栏红条要等 30 秒轮询才消失）。 */
+function onSaved() {
+  load();
+  window.dispatchEvent(new CustomEvent('alab:mandates-changed'));
+}
+
 /**
  * 重取授权列表，连带刷新页头总开关、进度条、倒计时与状态芯片。
  * effective 是按此刻算出的派生值，本地猜不出级联结果，所以每个写操作后都要重读一次。
@@ -381,6 +392,8 @@ async function revoke(row) {
     await http.post(`/authorizations/${row.id}/revoke`);
     ElMessage.success('已吊销');
     load();
+    // 吊销会级联停站，外壳的门禁与红条要立刻跟着变，不能等下一个 30 秒
+    window.dispatchEvent(new CustomEvent('alab:mandates-changed'));
   } catch (e) {
     ElMessage.error(e.message);
   }
@@ -504,7 +517,7 @@ onMounted(async () => {
 .gate-stats small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--lab-ink-4); }
 
 .host-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.host-mini { margin: 2px 3px 2px 0; }
+.host-mini { margin: 2px 6px 2px 0; }
 .rule-note { margin: 12px 0 4px; padding: 0 14px; }
 .rule-note :deep(.el-collapse-item__header) { font-size: 12.5px; color: var(--lab-ink-3); }
 .win { font-size: 12px; color: var(--lab-ink-4); line-height: 1.6; }

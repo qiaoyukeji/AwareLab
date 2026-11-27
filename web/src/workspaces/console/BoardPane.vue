@@ -152,12 +152,12 @@
           </div>
         </div>
         <div class="lab-kv funnel-foot">
-          <!-- 转化率与风险分都来自服务端同一份口径：100 表示没人提交，越低越严重 -->
+          <!-- 转化率与未受骗率都来自服务端同一份口径：100 表示没人提交，越低越严重 -->
           <span>转化率 <b>{{ web.conversion ?? 0 }}%</b>（已提交 / 已打开）</span>
-          <span>风险评分 <b>{{ basic.risk_score ?? 100 }}</b> · {{ basic.risk_level || '安全' }}</span>
+          <span>未受骗率 <b>{{ basic.risk_score ?? 100 }}%</b> · {{ basic.risk_level || '安全' }}</span>
         </div>
         <p class="lab-hint is-mute">
-          风险评分由中招率反推，<span class="lab-strong">100 表示全员安全</span>（无人提交），低于 70 说明本次演练命中率偏高。
+          未受骗率 = 100 − 中招率，<span class="lab-strong">100 表示全员没上当</span>（无人提交），低于 70 说明本次演练命中率偏高。大屏上的同一个数也用这个叫法。
         </p>
       </LabPane>
     </div>
@@ -191,7 +191,7 @@
 
     <!-- 开工检查：六项按实际操作顺序排（授权→假登录页→邮件文案→发信邮箱→开站→建任务） -->
     <!-- 缺哪项才点亮哪项的跳转按钮，已就绪的行不给按钮，免得把操作员带离这一屏 -->
-    <LabPane title="开工检查" hint="授权之外的六个前置条件，缺一项这一步就会被后端拒绝">
+    <LabPane title="开工检查" hint="授权之外的七个前置条件，缺一项这一步就会被后端拒绝">
       <template #ops>
         <span class="lab-chip" :class="readyCount === readiness.length ? 'is-ok' : 'is-warn'">
           {{ readyCount }} / {{ readiness.length }} 就绪
@@ -203,7 +203,7 @@
           <span class="lab-hint ready-detail">{{ item.detail }}</span>
           <span class="lab-spacer" />
           <span class="lab-chip" :class="item.ok ? 'is-ok' : 'is-danger'">{{ item.ok ? '就绪' : '缺失' }}</span>
-          <el-button v-if="!item.ok" size="small" @click="go(item.to)">{{ item.cta }}</el-button>
+          <el-button v-if="!item.ok && (!item.adminOnly || isAdmin)" size="small" @click="go(item.to)">{{ item.cta }}</el-button>
         </div>
       </div>
     </LabPane>
@@ -217,10 +217,13 @@ import http from '../../api/client';
 import LabPane from '../../ui/LabPane.vue';
 import LabMetric from '../../ui/LabMetric.vue';
 import { fmtTime as ts, fmtClock } from '../../utils/time';
+import { useSession } from '../../stores/session';
 
 // gate 由 ConsoleWorkspace 传下来：null 即平台锁定
 const props = defineProps({ gate: { type: Object, default: null } });
 const router = useRouter();
+const session = useSession();
+const isAdmin = computed(() => session.isAdmin);
 
 // /stats/home 的字段兜底骨架：后端少给某个键时模板读到空值，而不是 undefined.xxx 白屏
 const EMPTY_HOME = {
@@ -424,10 +427,26 @@ const readiness = computed(() => {
       to: '/outbound?tab=campaign',
       cta: '建任务',
     },
+    // 出厂口令没改时服务端对建站回 409（口令明文躺在 config.yaml 里，不许把采集页挂上网）。
+    // 普通用户改不了这条口令，所以只给管理员留跳转，其余人看到的是一句"找管理员"的说明。
+    {
+      key: 'password',
+      label: '后台口令已改',
+      ok: basic.value.password_changed !== false,
+      detail:
+        basic.value.password_changed === false
+          ? isAdmin.value
+            ? '仍是首次启动的随机口令，不改没法新建钓鱼网站'
+            : '仍是首次启动的随机口令，请让管理员在「系统设置 · 账号与口令」改一次'
+          : '已改成自己的口令',
+      to: '/platform',
+      cta: '去改口令',
+      adminOnly: true,
+    },
   ];
 });
 
-// 就绪项数：分母永远是 readiness.length（6），写死数字会在加检查项后与右上角对不上
+// 就绪项数：分母永远是 readiness.length（7），写死数字会在加检查项后与右上角对不上
 const readyCount = computed(() => readiness.value.filter((r) => r.ok).length);
 
 function go(path) {

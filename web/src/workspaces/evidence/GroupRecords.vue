@@ -71,7 +71,7 @@
                 <!-- @click.stop：勾选一条记录不该顺带把它的详情拉进右栏 -->
                 <el-checkbox :model-value="selected.has(row.id)" @click.stop @change="(v) => toggleSelect(row.id, v)" />
                 <span class="lab-chip" :class="row.kind === 'web' ? 'is-accent' : 'is-warn'">{{ row.kind === 'web' ? '网页' : '邮件' }}</span>
-                <span class="hit-name lab-strong">{{ row.target_email || shortToken(row.token) }}</span>
+                <span class="hit-name lab-strong" :title="row.target_email || row.token">{{ row.target_email || shortToken(row.token) }}</span>
                 <span v-if="row.submitted" class="lab-chip is-danger">已提交</span>
               </div>
               <div class="hit-meta lab-hint is-mute">
@@ -86,7 +86,7 @@
           <!-- 翻页只换左栏，不清右栏已打开的详情 -->
           <div class="pager-row">
             <el-pagination
-              small
+              size="small"
               layout="total, prev, pager, next"
               :total="total"
               :page-size="query.page_size"
@@ -527,7 +527,9 @@ onMounted(load);
 .hit-item:hover { border-color: var(--lab-accent-2); }
 .hit-item.is-on { border-color: var(--lab-accent); background: var(--lab-accent-soft); }
 .hit-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.hit-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 状态芯片不参与收缩：窄栏里它会被压成"已提/交"两行单字 */
+    .hit-top .lab-chip { flex: 0 0 auto; white-space: nowrap; }
+.hit-name { flex: 1 1 auto; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hit-meta { display: flex; gap: 6px; margin-top: 4px; font-size: 11.5px; }
 .pager-row { display: flex; justify-content: center; padding: 10px 0 12px; border-top: 1px solid var(--lab-line-2); margin-top: 8px; }
 </style>

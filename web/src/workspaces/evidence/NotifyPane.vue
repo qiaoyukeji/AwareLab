@@ -28,6 +28,7 @@
       <template #ft>
         <!-- push_logs 是全平台共用一张表（机器人推送 + CSV 导出对账），没有过滤项可做，只翻页 -->
         <el-pagination
+          size="small"
           layout="total, prev, pager, next"
           :total="total"
           :page-size="query.page_size"

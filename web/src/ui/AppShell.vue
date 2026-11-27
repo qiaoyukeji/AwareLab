@@ -217,6 +217,11 @@ onMounted(() => {
   // 角色以服务端为准：本地 localStorage 只用于首屏渲染，账号被停用或降级后这里会回 401/更新角色
   session.me().catch(() => {});
   timer = setInterval(loadMandates, 30000);
+  // 授权页保存/吊销后立即重拉，别让"已解锁"的绿提示和"平台已锁"的红条同屏挂 30 秒
+  window.addEventListener('alab:mandates-changed', loadMandates);
 });
-onUnmounted(() => clearInterval(timer));
+onUnmounted(() => {
+  clearInterval(timer);
+  window.removeEventListener('alab:mandates-changed', loadMandates);
+});
 </script>

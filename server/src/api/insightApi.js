@@ -9,6 +9,7 @@ import { siteUrl } from '../capture/siteRegistry.js';
 import { writeAudit } from '../security/audit.js';
 import { requireAdmin } from '../security/session.js';
 import { ownerClause, recordScopeClause } from '../security/scope.js';
+import { factoryPasswordInUse } from '../platform/configCheck.js';
 import { maskEvent } from '../security/secretMask.js';
 import { authorizationSummary, buildReportCsv, buildReportHtml, educationCoverage } from '../insight/drillReport.js';
 
@@ -145,6 +146,8 @@ insightApi.get('/stats/home', (req, res) => {
       template_types: [...new Set(templates.map((t) => t.type))],
       risk_score: riskScore,
       risk_level: riskScore >= 90 ? '安全' : riskScore >= 70 ? '需关注' : '高风险',
+      // 总览的「开工检查」要把它算作前置条件：出厂口令未改时建站会被 409 拒，用户却在六项里看不到这一条
+      password_changed: !factoryPasswordInUse(),
       authorization: findActive()?.scope ?? null,
     },
     web_stats: { opened, not_submitted, submitted, conversion, total_records: webRecords.length },
