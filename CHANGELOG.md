@@ -4,6 +4,32 @@
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `server/package.json` 与
 `web/package.json` 的 `version` 为准，两者始终保持一致。
 
+## [2.6.0] - 2026-11-27
+
+接入腾讯云 RUM（Aegis）做前端性能观测：页面加载、接口耗时、静态资源耗时、SPA 路
+由切换。这是本产品**唯一**主动连外部域名的功能，因此做成了开关，默认开启，随时可
+在「系统设置 · 前端性能上报」关掉；关掉后壳页里连 SDK 的 `<script>` 都不输出，CSP
+也不放行那几个域名。
+
+### 新增
+
+- `server/src/platform/rum.js`：上报配置读 `settings.rum`（`enabled` / `id` / `uin` /
+  `host_url`），5 秒缓存；`rumSnippet()` 生成 `<script src="https://tam.cdn-go.cn/…">`
+  与 `new Aegis({…})` 初始化，`uin` 留空就不带用户身份。
+- 壳页注入：`server/src/channels/adminPlane.js` 的 `getShell()` 按「开关 + id + uin +
+  上报地址」缓存整页，改动后下一次请求即生效，不需要重启。
+- CSP 白名单：`server/src/platform/net/securityHeaders.js` 改成 `BASE` + `buildCsp()`，
+  开启时只给 `script-src`（SDK）、`connect-src`（上报）与 `img-src` 放行必要域名；
+  关闭时与未接入时逐字一致。
+- 设置接口：`GET /settings` 多返回 `rum`；`PUT /settings/rum` 校验上报 ID 的形状与
+  `https` 上报地址，落库并写 `settings.update` 审计。
+- 界面：「系统设置」新增「前端性能上报」面板（开关、上报 ID、用户标识、上报地址、
+  保存按钮），与既有面板同款排版。
+
+### 说明
+
+- 上报内容只有性能数据与路由，不含被采集的表单内容；采集页与邮件仍完全留在本机。
+- 内网离线部署建议关掉：关掉后前端不会发起任何外部请求，防火墙也不用放行。
 ## [2.5.7] - 2026-11-27
 
 按 v2.5.6 走查报告（18 条，17 条成立）逐条收口。全部改在展示层与交互层，接口、数据

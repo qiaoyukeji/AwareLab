@@ -8,13 +8,28 @@ import path from 'node:path';
 import express from 'express';
 import { config } from '../platform/settings.js';
 import { apiRoot } from '../api/index.js';
+import { rumConfig, rumSnippet } from '../platform/rum.js';
 
 // 前端构建时埋下的占位符，运行时才换成真值
 const PANEL_PLACEHOLDER = '__ALAB_PANEL_VALUE__';
 
-/** 同步读 web/dist/index.html 并换掉占位符；产物缺失由调用方的 hasShell 分支避开，不让它抛穿进程。 */
-function readShell() {
-  return fs.readFileSync(path.join(config.paths.webDist, 'index.html'), 'utf8').replaceAll(PANEL_PLACEHOLDER, config.panel.path);
+/**
+ * 读 web/dist/index.html、换掉占位符，并按当前设置决定要不要把前端性能上报（腾讯云 RUM）的 SDK 注进壳页。
+ * 壳页缓存一份即可，缓存键是"是否开启 + 上报 id/uin/上报域名"：改配置后下一次请求就换新壳，不用重启。
+ * 产物缺失由调用方的 hasShell 分支避开，不让它抛穿进程。
+ */
+let shellCache = null;
+let shellKey = null;
+
+function getShell() {
+  const rum = rumConfig();
+  const key = rum.enabled ? `${rum.id}|${rum.uin}|${rum.host_url}` : '';
+  if (shellCache && shellKey === key) return shellCache;
+  const shell = fs.readFileSync(path.join(config.paths.webDist, 'index.html'), 'utf8').replaceAll(PANEL_PLACEHOLDER, config.panel.path);
+  const snippet = rumSnippet(rum);
+  shellCache = snippet ? shell.replace('</body>', `${snippet}\n</body>`) : shell;
+  shellKey = key;
+  return shellCache;
 }
 
 /**
@@ -34,10 +49,8 @@ export function mountAdminPlane(app) {
     app.get(`${panel}/index.html`, (_req, res) => res.redirect(`${panel}/`));
     // index:false：静态目录里的 index.html 带着未替换的占位符，直接发出去前端拿不到后台路径
     app.use(panel, express.static(config.paths.webDist, { index: false }));
-    // 壳常驻内存：前端 build 后必须重启后端，否则一直在发旧壳
-    const shell = readShell();
-    // SPA 兜底：深链接也回壳页面，由前端路由自己解析
-    app.get(`${panel}/*`, (_req, res) => res.type('html').send(shell));
+    // SPA 兜底：深链接也回壳页面，由前端路由自己解析；getShell 自己按配置缓存，改上报开关不用重启
+    app.get(`${panel}/*`, (_req, res) => res.type('html').send(getShell()));
   } else {
     app.get(`${panel}/*`, (_req, res) =>
       res.status(503).type('text/plain').send('管理端尚未构建：请在 web 目录执行 npm run build 后重试。')

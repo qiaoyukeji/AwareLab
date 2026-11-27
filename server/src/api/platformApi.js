@@ -23,6 +23,7 @@ import {
 import { loginSecurityStatus, requireAdmin } from '../security/session.js';
 import { retentionStatus, runRetentionSweep } from '../platform/maintenance.js';
 import { smsConfig, maskedSmsConfig, saveSmsConfig, smsReadyProblem, normalizeTemplateParam } from '../sms/sms.js';
+import { RUM_DEFAULT, resetRumCache, rumConfig } from '../platform/rum.js';
 
 export const platformApi = express.Router();
 
@@ -173,6 +174,8 @@ platformApi.get('/settings', requireAdmin, (_req, res) => {
     push: maskPushConfig(getSetting('push', PUSH_DEFAULT)),
     ai: maskSecrets(getSetting('ai', AI_DEFAULT)),
     sms: maskedSmsConfig(),
+    // 前端性能上报开关与参数；关闭时壳页里连 SDK 的 <script> 都不会出现
+    rum: rumConfig(),
     sms_ready: !smsReadyProblem(sms),
     // 把「为什么还不能启用」原样带给界面：最常见是 AccessKey 被浏览器自动填成了后台登录账号
     sms_ready_reason: smsReadyProblem(sms) || '',
@@ -215,6 +218,25 @@ platformApi.put('/settings/:key', requireAdmin, async (req, res) => {
       : null;
     if (paramProblem) return ok(res, { ...maskedSmsConfig(), warning: `已保存；${paramProblem}` });
     return ok(res, maskedSmsConfig());
+  }
+  if (req.params.key === 'rum') {
+    // 只收四个字段：开关、上报 id、可选用户标识、上报域名；其余键忽略，避免把无关配置带进壳页
+    const merged = { ...RUM_DEFAULT, ...(incoming || {}) };
+    const id = String(merged.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) return badRequest(res, '上报 id 只能由字母、数字、下划线与连字符组成（4-64 位）');
+    const hostUrl = String(merged.host_url || RUM_DEFAULT.host_url).trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/.test(hostUrl)) return badRequest(res, '上报地址必须是 https:// 开头的域名');
+    const saved = {
+      enabled: merged.enabled !== false,
+      id,
+      uin: String(merged.uin || '').trim().slice(0, 64),
+      host_url: hostUrl,
+    };
+    setSetting('rum', saved);
+    // 清缓存：下一次请求的壳页与 CSP 立刻按新配置走
+    resetRumCache();
+    writeAudit(req, 'settings.update', { targetKind: 'setting', targetId: 'rum', detail: JSON.stringify(saved).slice(0, 500) });
+    return ok(res, rumConfig());
   }
   if (req.params.key === 'ai') {
     const merged = keepStoredKeys(incoming, getSetting('ai', AI_DEFAULT));
